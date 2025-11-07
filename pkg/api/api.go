@@ -61,8 +61,24 @@ func nextDayHandler(w http.ResponseWriter, r *http.Request) {
 		//_, _ = w.Write([]byte(""))
 		return
 	}
-	w.Header().Set("Content-Type", "text/plain")
+	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write([]byte(next))
+}
+
+func getTaskHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		http.Error(w, `{"error":"Ошибка получения задачи"}`, http.StatusBadRequest)
+		return
+	}
+	task, err := GetTask(id)
+	if err != nil {
+		http.Error(w, `{"error":"Ошибка получения задачи"}`, http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(task)
+
 }
 
 func addTaskHandler(w http.ResponseWriter, r *http.Request) {
@@ -89,19 +105,97 @@ func addTaskHandler(w http.ResponseWriter, r *http.Request) {
 	res := fmt.Sprintf(`{"id":%s}`, str)
 
 	w.Write([]byte(res))
-	fmt.Println(str) //del
+	fmt.Println(res) //del
+}
+
+func updateTaskHandler(w http.ResponseWriter, r *http.Request) {
+	var task db.Task
+	err := json.NewDecoder(r.Body).Decode(&task)
+	if err != nil {
+		http.Error(w, `{"error":"Ошибка формирования json"}`, http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=UTF-8")
+
+	if task.Title == "" {
+		w.Write([]byte(`{"error":"Не указан заголовок задачи"}`))
+		return
+	}
+
+	if checkDate(&task) != nil {
+		w.Write([]byte(`{"error":"Некорректный формат или неправильная дата"}`))
+		return
+	}
+
+	err = UpdateTask(&task)
+	if err != nil {
+		http.Error(w, `{"error":"Ошибка обновления задачи"}`, http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write([]byte(`"{}"`))
+}
+
+func deleteTaskHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		http.Error(w, `{"error":"Ошибка получения задачи"}`, http.StatusBadRequest)
+		return
+	}
+	err := DeleteTask(id)
+	if err != nil {
+		http.Error(w, `{"error":"Ошибка удаления задачи"}`, http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write([]byte(`"{}"`))
 }
 
 func taskHandler(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
+	case http.MethodGet:
+		getTaskHandler(w, r)
 	case http.MethodPost:
 		addTaskHandler(w, r)
+	case http.MethodPut:
+		updateTaskHandler(w, r)
+	case http.MethodDelete:
+		deleteTaskHandler(w, r)
 	}
+
+}
+
+// func taskDoneHandler(w http.ResponseWriter, r *http.Request) {
+// 	id := r.URL.Query().Get("id")
+// 	if id == "" {
+// 		http.Error(w, `{"error":"Ошибка получения задачи"}`, http.StatusBadRequest)
+// 		return
+// 	}
+// 	task, err := GetTask(id)
+// 	if err != nil {
+// 		http.Error(w, `{"error":"Ошибка получения задачи"}`, http.StatusBadRequest)
+// 		return
+// 	}
+// 	w.Header().Set("Content-Type", "application/json")
+// 	json.NewEncoder(w).Encode(task)
+
+// }
+
+func tasksHandler(w http.ResponseWriter, r *http.Request) {
+	tasks, err := Tasks()
+	if err != nil {
+		w.Write([]byte(`{"error":"Ошибка получения списка задач"}`))
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(tasks)
 
 }
 
 func Init() {
 	http.HandleFunc("/api/nextdate", nextDayHandler)
 	http.HandleFunc("/api/task", taskHandler)
+	//http.HandleFunc("/api/task/done", taskDoneHandler)
+	http.HandleFunc("/api/tasks", tasksHandler)
 	http.Handle("/", http.FileServer(http.Dir("web/")))
 }
