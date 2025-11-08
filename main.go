@@ -12,7 +12,19 @@ func main() {
 
 	logger := log.New(os.Stdout, "LOG:", 0)
 
-	dbase, err := db.Init("scheduler.db")
+	dbPath, ok := os.LookupEnv("TODO_DBFILE")
+
+	if ok {
+		_, err := os.Stat(dbPath)
+		if err != nil && !os.IsNotExist(err) {
+			logger.Println("Incorrect dbPath. Fallback to default value ('./scheduler.db')")
+			dbPath = "scheduler.db"
+		}
+	} else {
+		dbPath = "scheduler.db"
+	}
+
+	dbase, err := db.Init(dbPath)
 	if err != nil {
 		log.Fatalf("error while opening the database: %s", err.Error())
 	}

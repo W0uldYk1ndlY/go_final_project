@@ -1,6 +1,9 @@
 package db
 
-import "fmt"
+import (
+	"database/sql"
+	"fmt"
+)
 
 type Task struct {
 	ID      string `json:"id"`
@@ -17,10 +20,11 @@ func (s TaskStore) Get(id string) (*Task, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	return &t, nil
 }
 
-func (s TaskStore) Add(t Task) (int64, error) {
+func (s TaskStore) Add(t *Task) (int64, error) {
 	var id int64
 	query := `INSERT INTO scheduler (Date, Title, Comment, Repeat) VALUES ($1, $2, $3, $4)`
 	res, err := s.db.Exec(query, t.Date, t.Title, t.Comment, t.Repeat)
@@ -62,12 +66,35 @@ func (s TaskStore) Delete(id string) error {
 	return nil
 }
 
-func (s TaskStore) Tasks(limit int) ([]*Task, error) {
-	query := `SELECT * FROM scheduler ORDER BY date DESC LIMIT $1`
-	rows, err := s.db.Query(query, limit)
-	if err != nil {
-		return nil, err
+func (s TaskStore) Tasks(search string, date string, limit int) ([]*Task, error) {
+
+	var rows *sql.Rows
+	var err error
+
+	switch {
+	case date != "" && search == "":
+		query := `SELECT * FROM scheduler WHERE date = $1 ORDER BY date DESC LIMIT $2`
+		rows, err = s.db.Query(query, date, limit)
+		if err != nil {
+			return nil, err
+		}
+	case date == "" && search != "":
+		search = "%" + search + "%"
+		query := `SELECT * FROM scheduler WHERE title LIKE $1 OR comment LIKE $1 ORDER BY date DESC LIMIT $2`
+		rows, err = s.db.Query(query, search, limit)
+		if err != nil {
+			return nil, err
+		}
+	case date == "" && search == "":
+		query := `SELECT * FROM scheduler ORDER BY date DESC LIMIT $1`
+		rows, err = s.db.Query(query, limit)
+		if err != nil {
+			return nil, err
+		}
+	default:
+		return nil, fmt.Errorf("error: Incorrect parameters")
 	}
+
 	tasks := []*Task{}
 	for rows.Next() {
 		t := Task{}
